@@ -1,32 +1,17 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/scheduler.dart';
 
 void main() {
   runApp(const CrashApp());
 }
 
-class CrashApp extends StatelessWidget {
+class CrashApp extends StatefulWidget {
   const CrashApp({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    return MaterialApp(
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Crash Repro')),
-        body: const CrashList(),
-      ),
-    );
-  }
+  State<CrashApp> createState() => _CrashAppState();
 }
 
-class CrashList extends StatefulWidget {
-  const CrashList({super.key});
-
-  @override
-  State<CrashList> createState() => _CrashListState();
-}
-
-class _CrashListState extends State<CrashList> {
+class _CrashAppState extends State<CrashApp> {
   late final RiskyScrollController _controller;
 
   @override
@@ -43,53 +28,64 @@ class _CrashListState extends State<CrashList> {
 
   @override
   Widget build(BuildContext context) {
-    // Simulate a slow build or just a normal build.
-    // The key is that the controller is attached, but layout hasn't happened yet.
-    return ListView.builder(
-      controller: _controller,
-      itemCount: 100,
-      itemBuilder: (context, index) => ListTile(title: Text('Item $index')),
+    return MaterialApp(
+      // We wrap Scaffold with PrimaryScrollController so the Status Bar tap (handled by Scaffold)
+      // can find OUR controller and try to scroll it.
+      home: PrimaryScrollController(
+        controller: _controller,
+        child: Scaffold(
+          appBar: AppBar(title: const Text('Tap Status Bar NOW!')),
+          body: ListView.builder(
+            // We do NOT provide a controller here. 
+            // ListView will automatically find the PrimaryScrollController above (ours).
+            itemCount: 100,
+            itemBuilder: (context, index) => ListTile(title: Text('Item $index')),
+          ),
+        ),
+      ),
     );
   }
 }
 
 class RiskyScrollController extends ScrollController {
   @override
-  void attach(ScrollPosition position) {
-    super.attach(position);
-    
-    // Simulate the race condition:
-    // The position is attached, but layout (and thus dimensions) are not yet available.
-    // We try to access minScrollExtent or animateTo immediately.
-    // In a real scenario, this might happen via a PrimaryScrollController tap 
-    // or status bar tap handling happening right as the view appears.
-    
-    // Using a microtask or just immediate execution to be aggressive.
-    print('RiskyScrollController: Attached position. Trying to access metrics...');
-    
-    try {
-      // This mimics the "scroll to top" action which checks minScrollExtent
-      // If the dimensions aren't set, this should throw/assert.
-      // The PR mentions: "The crash happens when minScrollExtent is accessed."
-      
-      // Specifically, ScrollPosition.minScrollExtent asserts 'minScrollExtent != null'
-      // or 'hasContentDimensions'.
-       if (position.hasContentDimensions) {
-         print('Position has content dimensions. Safe.');
-       } else {
-         print('Position DOES NOT have content dimensions. Risky access coming...');
-       }
+  ScrollPosition createScrollPosition(ScrollPhysics physics, ScrollContext context, ScrollPosition? oldPosition) {
+    return RiskyScrollPosition(
+      physics: physics,
+      context: context,
+      initialPixels: 500.0, // Start scrolled down so "scroll to top" has somewhere to go
+      keepScrollOffset: keepScrollOffset,
+      oldPosition: oldPosition,
+      debugLabel: debugLabel,
+    );
+  }
 
-      // Triggering a scroll to top (like status bar tap)
-       position.animateTo(
-         position.minScrollExtent, 
-         duration: const Duration(milliseconds: 300), 
-         curve: Curves.easeOut,
-       );
-       
-    } catch (e, stack) {
-      print('CAUGHT CRASH: $e');
-      print(stack);
-    }
+  @override
+  Future<void> animateTo(double offset, {required Duration duration, required Curve curve}) {
+    // LOGGING: verify that the status bar tap actually reached us
+    print('>>> STATUS BAR TAP DETECTED <<< (Animating to $offset)');
+    return super.animateTo(offset, duration: duration, curve: curve);
+  }
+}
+
+class RiskyScrollPosition extends ScrollPositionWithSingleContext {
+  RiskyScrollPosition({
+    required super.physics,
+    required super.context,
+    super.initialPixels = 0.0,
+    super.keepScrollOffset = true,
+    super.oldPosition,
+    super.debugLabel,
+  });
+
+  @override
+  bool applyContentDimensions(double minScrollExtent, double maxScrollExtent) {
+    // ARTIFICIALLY DELAY layout dimensions.
+    // Return true to satisfy layout engine (prevent layout loops), 
+    // but NEVER apply dimensions (don't call super).
+    // This keeps hasContentDimensions = false forever.
+    // The screen will look empty/white/stuck.
+    print('RiskyScrollPosition: Dimensions calculated, but NOT applying them.');
+    return true;
   }
 }
