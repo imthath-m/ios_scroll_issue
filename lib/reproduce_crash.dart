@@ -67,29 +67,23 @@ class RiskyScrollController extends ScrollController {
     // Using a microtask or just immediate execution to be aggressive.
     print('RiskyScrollController: Attached position. Trying to access metrics...');
     
-    try {
-      // This mimics the "scroll to top" action which checks minScrollExtent
-      // If the dimensions aren't set, this should throw/assert.
-      // The PR mentions: "The crash happens when minScrollExtent is accessed."
-      
-      // Specifically, ScrollPosition.minScrollExtent asserts 'minScrollExtent != null'
-      // or 'hasContentDimensions'.
-       if (position.hasContentDimensions) {
-         print('Position has content dimensions. Safe.');
-       } else {
-         print('Position DOES NOT have content dimensions. Risky access coming...');
-       }
+    // This mimics the "scroll to top" action which checks minScrollExtent
+    // If the dimensions aren't set, this should throw/assert.
+    // The PR mentions: "The crash happens when minScrollExtent is accessed."
+    
+    // Specifically, ScrollPosition.minScrollExtent asserts 'minScrollExtent != null'
+    // or 'hasContentDimensions'.
+      if (position.hasContentDimensions) {
+        print('Position has content dimensions. Safe.');
+      } else {
+        print('Position DOES NOT have content dimensions. Risky access coming...');
+      }
 
-      // Triggering a scroll to top (like status bar tap)
-       position.animateTo(
-         position.minScrollExtent, 
-         duration: const Duration(milliseconds: 300), 
-         curve: Curves.easeOut,
-       );
-       
-    } catch (e, stack) {
-      print('CAUGHT CRASH: $e');
-      print(stack);
-    }
+    // Triggering a scroll to top (like status bar tap)
+      position.animateTo(
+        position.minScrollExtent, 
+        duration: const Duration(milliseconds: 300), 
+        curve: Curves.easeOut,
+      );
   }
 }
